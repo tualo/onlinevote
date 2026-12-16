@@ -219,25 +219,12 @@ class Voter
     }
 
 
-
+    /*
     public function legitimze(): void
     {
         $stateMachine = WMStateMachine::getInstance();
         $db = $stateMachine->db();
-        /*
-        $stateMachine = WMStateMachine::getInstance();
-        $db = $stateMachine->db();
-        $sql = 'insert into unique_voter_session (id,session_id,create_time) values ({id},{session_id},now()) on duplicate key update session_id=values(session_id), create_time={create_time}';
-        $db->direct($sql, [
-            'id' => $this->getId(),
-            'session_id' => session_id()
-        ]);
-
         
-        if (isset($_SESSION['api_url']) && isset($_SESSION['pug_session']['secret_token'])){
-            $url = $_SESSION['api_url'].'/papervote/set/'.$_SESSION['pug_session']['secret_token'].'?extended_data='.urlencode(json_encode($data));
-            $object = WMRequestHelper::query($url,'./');
-        }*/
 
         $username = $this->getId();
         $url = $_SESSION['api_url'] . '/papervote/set';
@@ -253,6 +240,7 @@ class Voter
             'signature' => TualoApplicationPGP::sign($privatekey, $username)
         ]);
     }
+    */
 
 
 
