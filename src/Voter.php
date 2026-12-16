@@ -246,6 +246,7 @@ class Voter
 
         APIRequestHelper::query($url, [
             'username' => $username,
+            'voter_id' => $this->getId(),
             'firstname' => $this->getFirstname(),
             'lastname' => $this->getLastname(),
             'birthdate' => $this->getBirthdate(),
