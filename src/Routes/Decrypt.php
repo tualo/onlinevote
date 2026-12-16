@@ -7,6 +7,7 @@ use Tualo\Office\TualoPGP\TualoApplicationPGP;
 use Tualo\Office\Basic\TualoApplication;
 use Tualo\Office\Basic\Route as BasicRoute;
 use Tualo\Office\Basic\IRoute;
+use Tualo\Office\OnlineVote\BallotboxCrypto;
 use Tualo\Office\OnlineVote\APIRequestHelper;
 use Tualo\Office\DS\DSCreateRoute;
 use Tualo\Office\DS\DSTable;
@@ -51,7 +52,8 @@ class Decrypt extends \Tualo\Office\Basic\RouteWrapper
                 select 
                     rand() random,
                     ballotbox.*,
-                    pgpkeys.privatekey
+                    pgpkeys.privatekey,
+                    pgpkeys.publickey
                 from 
                     ballotbox
                     join pgpkeys
@@ -66,7 +68,9 @@ class Decrypt extends \Tualo\Office\Basic\RouteWrapper
                 ');
 
                 foreach ($list as $elm) {
-                    $decrypted = TualoApplicationPGP::decrypt($elm['privatekey'], TualoApplicationPGP::unarmor($elm['ballotpaper'], 'MESSAGE'));
+                    $decrypted = BallotboxCrypto::keyAlgorithm($elm['publickey']) === BallotboxCrypto::PQC
+                        ? BallotboxCrypto::decrypt($elm['privatekey'], $elm['ballotpaper'], BallotboxCrypto::opensslBinary())
+                        : TualoApplicationPGP::decrypt($elm['privatekey'], TualoApplicationPGP::unarmor($elm['ballotpaper'], 'MESSAGE'));
                     $elm['ballotpaper'] = $decrypted;
                     $db->direct('insert ignore into ballotbox_decrypted (keyname,id,ballotpaper,stimmzettel,isvalid ) values ({keyname},{id},{ballotpaper},{stimmzettel},{isvalid} )  ', $elm);
                     $db->direct('update ballotbox set decrypted=1 where id={id} and keyname={keyname}', $elm);

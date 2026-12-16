@@ -61,6 +61,7 @@ class Legitimation implements State
                 if (isset($_REQUEST['confirmed_birthdate']) && is_string($_REQUEST['confirmed_birthdate'])) {
                     $stateMachine->voter()->setConfirmedBirthdate($_REQUEST['confirmed_birthdate']);
                 }
+                $stateMachine->voter()->legitimze();
             }
 
             if (App::configuration('onlinevote', 'phonePINLegitimation', '0') == '1') {

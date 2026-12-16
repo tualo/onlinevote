@@ -55,7 +55,7 @@ class Voter
     private string $confirmed_birthdate = "";
     private string $allowEditName = "";
     private string $last_state = "unknown";
-    
+
 
     private bool $loggedIn = false;
     private bool $groupedVote = false;
@@ -91,7 +91,7 @@ class Voter
                 $this->addPossibleBallotpaper($bp);
                 if ($bp->getCanvote() == 1) {
                     if ($bp->checkLocal()) {
-                        App::logger('Voter(function fromJSON)')->error('canvote ist 1, aber die stimmabgabe ist bereits in der urne');
+                        App::logger('Voter(function fromJSON)')->error('canvote ist 1, aber die stimmabgabe ist bereits in der urne', []);
                         throw new VoterUnsyncException('canvote ist 1, aber die stimmabgabe ist bereits in der urne. Wahlschein: ' . $bp->getVoterId());
                     }
 
@@ -220,23 +220,38 @@ class Voter
 
 
 
-    /*
-    public function legitimze($request):void{
+    public function legitimze(): void
+    {
+        $stateMachine = WMStateMachine::getInstance();
+        $db = $stateMachine->db();
+        /*
         $stateMachine = WMStateMachine::getInstance();
         $db = $stateMachine->db();
         $sql = 'insert into unique_voter_session (id,session_id,create_time) values ({id},{session_id},now()) on duplicate key update session_id=values(session_id), create_time={create_time}';
-        $db->direct($sql,[
-            'id'=>$this->getId(),
-            'session_id'=>session_id()
+        $db->direct($sql, [
+            'id' => $this->getId(),
+            'session_id' => session_id()
         ]);
 
+        
         if (isset($_SESSION['api_url']) && isset($_SESSION['pug_session']['secret_token'])){
-            $url = $_SESSION['api_url'].'/cmp_wm_ruecklauf/api/extended/'.$_SESSION['pug_session']['secret_token'].'?extended_data='.urlencode(json_encode($data));
+            $url = $_SESSION['api_url'].'/papervote/set/'.$_SESSION['pug_session']['secret_token'].'?extended_data='.urlencode(json_encode($data));
             $object = WMRequestHelper::query($url,'./');
-        }
+        }*/
 
+        $username = $this->getId();
+        $url = $_SESSION['api_url'] . '/papervote/set';
+        $privatekey = $db->singleValue("select property FROM system_settings WHERE system_settings_id = 'erp/privatekey'", [], 'property');
+        if ($privatekey === false) throw new SystemSettingPrivateKeyMissed("system_settings private key is missed");
+
+        APIRequestHelper::query($url, [
+            'username' => $username,
+            'firstname' => $this->getFirstname(),
+            'lastname' => $this->getLastname(),
+            'birthdate' => $this->getBirthdate(),
+            'signature' => TualoApplicationPGP::sign($privatekey, $username)
+        ]);
     }
-    */
 
 
 
@@ -266,17 +281,17 @@ class Voter
                         'voter_id' => $this->getId()
                     ]);
                     if ($voterVotedOnline === false) {
-                        $this->last_state = isset($record['last_wahlscheinstatus']) ? $record['last_wahlscheinstatus'].'' : 'unknown';
-                        if (isset($record['last_wahlscheinstatus'])){
-                            if($record['last_wahlscheinstatus']==7){
+                        $this->last_state = isset($record['last_wahlscheinstatus']) ? $record['last_wahlscheinstatus'] . '' : 'unknown';
+                        if (isset($record['last_wahlscheinstatus'])) {
+                            if ($record['last_wahlscheinstatus'] == 7) {
                                 $this->last_state = 'new-documents';
                                 return 'new-documents';
                             }
-                            if($record['last_wahlscheinstatus']==13){
+                            if ($record['last_wahlscheinstatus'] == 13) {
                                 $this->last_state = 'voter-inaktiv';
                                 return 'voter-inaktiv';
-                            }                            
-                        } 
+                            }
+                        }
                         return 'allready-voted-offline';
                     } else {
                         return 'allready-voted-online';

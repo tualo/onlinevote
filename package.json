@@ -1,0 +1,14 @@
+{
+  "name": "onlinevote-browser-build",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:pqc": "esbuild assets/ballotbox-pqc-source.mjs --bundle --platform=browser --target=es2022 --format=esm --minify --legal-comments=eof --outfile=assets/ballotbox-pqc.js"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "0.7.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

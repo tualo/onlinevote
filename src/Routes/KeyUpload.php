@@ -7,6 +7,7 @@ use Tualo\Office\TualoPGP\TualoApplicationPGP;
 use Tualo\Office\Basic\TualoApplication;
 use Tualo\Office\Basic\Route as BasicRoute;
 use Tualo\Office\Basic\IRoute;
+use Tualo\Office\OnlineVote\BallotboxCrypto;
 use Tualo\Office\OnlineVote\APIRequestHelper;
 use Tualo\Office\DS\DSCreateRoute;
 use Tualo\Office\DS\DSTable;
@@ -72,38 +73,35 @@ class KeyUpload extends \Tualo\Office\Basic\RouteWrapper
                         $error = $_FILES['userfile']['error'];
                         if ($error == UPLOAD_ERR_OK) {
 
-                            if (file_exists(TualoApplication::get('tempPath') . '/upload.asc')) {
-                                unlink(TualoApplication::get('tempPath') . '/upload.asc');
+                            if (!is_string($sfile) || !is_uploaded_file($sfile)) {
+                                throw new Exception('Die Schlüsseldatei konnte nicht hochgeladen werden.');
                             }
-                            move_uploaded_file($sfile, TualoApplication::get('tempPath') . '/upload.asc');
-                            $file = file_get_contents(TualoApplication::get('tempPath') . '/upload.asc');
-                            unlink(TualoApplication::get('tempPath') . '/upload.asc');
-
-                            $rsaKey = RSA::load($file);
-                            if (!$rsaKey instanceof PrivateKey) throw new \Exception("Der Schlüssel kann nicht verwendet werden");
-
-
-                            // TualoApplicationPGP::enarmor(TualoApplicationPGP::encrypt( $keyitem['publickey'], json_encode($this->filled)),'MESSAGE');
-
-                            $fingerprints = [$rsaKey->getPublicKey()->getFingerprint('md5')]; // TualoApplicationPGP::fingerprint($file);
-                            TualoApplication::result('fingerprint', $fingerprints);
-
-
-
-                            $found = false;
-                            $list = $db->direct('select fingerprint from pgpkeys', []);
-                            foreach ($list as $element) {
-                                if (in_array($element['fingerprint'], $fingerprints)) {
-                                    $found = $element;
-                                }
+                            $file = file_get_contents($sfile, false, null, 0, 16385);
+                            if ($file === false || $file === '' || strlen($file) > 16384) {
+                                throw new Exception('Die Schlüsseldatei fehlt oder ist zu groß.');
                             }
-                            if ($found === false) {
-                                throw new Exception("Fingerprint does not match");
+                            $algorithm = BallotboxCrypto::keyAlgorithm($file);
+                            if ($algorithm === BallotboxCrypto::PQC) {
+                                $file = rtrim($file, "\r\n");
+                                $fingerprint = BallotboxCrypto::privateFingerprint($file, BallotboxCrypto::opensslBinary());
+                            } else {
+                                $rsaKey = RSA::load($file);
+                                if (!$rsaKey instanceof PrivateKey) throw new Exception('Der Schlüssel kann nicht verwendet werden.');
+                                $fingerprint = $rsaKey->getPublicKey()->getFingerprint('md5');
+                            }
+                            TualoApplication::result('fingerprint', [$fingerprint]);
+                            $found = $db->singleRow('select publickey from pgpkeys where fingerprint={fingerprint}', ['fingerprint' => $fingerprint]);
+                            if ($found === false || BallotboxCrypto::keyAlgorithm($found['publickey']) !== $algorithm) {
+                                throw new Exception('Der Schlüssel passt zu keiner Urne.');
                             }
 
-                            $db->direct('update pgpkeys set privatekey = {privatekey} where fingerprint = {fingerprint} and privatekey=\'\' ', ['fingerprint' => $found['fingerprint'], 'privatekey' => $file]);
+                            $db->direct('update pgpkeys set privatekey = {privatekey} where fingerprint = {fingerprint} and privatekey=\'\' ', ['fingerprint' => $fingerprint, 'privatekey' => $file]);
                             TualoApplication::result('success', true);
+                        } else {
+                            throw new Exception(error2txt($error));
                         }
+                    } else {
+                        throw new Exception('Es wurde keine Schlüsseldatei hochgeladen.');
                     }
 
                     /*

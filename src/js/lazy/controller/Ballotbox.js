@@ -201,80 +201,19 @@ Ext.define('Tualo.OnlineVote.controller.Ballotbox', {
 
 
 
-  generateKey: function (name) {
-    (async () => {
-
-      let keyPair = await window.crypto.subtle.generateKey(
-        {
-          name: "RSA-OAEP",
-          modulusLength: 4096,
-          publicExponent: new Uint8Array([1, 0, 1]),
-          hash: "SHA-256",
-        },
-        true,
-        ["encrypt", "decrypt"]
-      )
-      const publicKey = await window.crypto.subtle.exportKey('spki', keyPair.publicKey);
-      const privatKey = await window.crypto.subtle.exportKey('pkcs8', keyPair.privateKey);
-
-      let body = window.btoa(String.fromCharCode(...new Uint8Array(publicKey)));
-      body = body.match(/.{1,64}/g).join('\n');
-      const publicKeyPEM = (`-----BEGIN PUBLIC KEY-----\n${body}\n-----END PUBLIC KEY-----`);
-
-      body = window.btoa(String.fromCharCode(...new Uint8Array(privatKey)));
-      body = body.match(/.{1,64}/g).join('\n');
-      const privatKeyPEM = (`-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----`);
-
-
-      try {
-        let fresponse = await fetch('./onlinevote/append/publickey', {
-          method: 'POST',
-          headers: {
-            'Accept': 'application/json',
-            'Content-Type': 'application/x-www-form-urlencoded'
-          },
-          body: (new URLSearchParams({
-            publickey: publicKeyPEM,
-            name: name
-          })).toString()
-        });
-
-        // check statuscode 403
-        if (fresponse.status == 403) {
-          Ext.toast({
-            html: 'Sie haben keine Berechtigung zum Anlegen einer Urne.',
-            title: 'Fehler',
-            align: 't',
-            iconCls: 'fa fa-warning'
-          });
-          return;
-        }
-
-        let response = await fresponse.json();
-        if (response.success) {
-
-          this.getViewModel().getStore('pgpkeys').load();
-          this.download(name + '-private.key.asc', privatKeyPEM);
-          // this.download(name+'-private.key.asc',privateKeyArmored); 
-        } else {
-          Ext.toast({
-            html: response.msg,
-            title: 'Fehler',
-            align: 't',
-            iconCls: 'fa fa-warning'
-          });
-        }
-      } catch (e) {
-        Ext.toast({
-          html: 'Fehler beim Anlegen der Urne: ' + e.message,
-          title: 'Fehler',
-          align: 't',
-          iconCls: 'fa fa-warning'
-        });
-      }
-
-    })();
-
+  generateKey: async function (name) {
+    try {
+      const { createBallotbox } = await import(new URL('./onlinevote/ballotbox-crypto.js', window.location.href).href);
+      this.download(name + '-private.key.asc', await createBallotbox(name));
+      this.getViewModel().getStore('pgpkeys').load();
+    } catch (e) {
+      Ext.toast({
+        html: 'Fehler beim Anlegen der Urne: ' + Ext.String.htmlEncode(e.message),
+        title: 'Fehler',
+        align: 't',
+        iconCls: 'fa fa-warning'
+      });
+    }
   },
 
   download(filename, text) {

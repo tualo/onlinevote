@@ -390,11 +390,14 @@ class Ballotpaper
             App::logger('Ballotpaper(function save)')->debug(__LINE__ . '');
             $db->direct('start transaction;');
             $pgpkeys = $db->direct('select * from pgpkeys');
+            BallotboxCrypto::assertCompatible($pgpkeys);
             foreach ($pgpkeys as $keyitem) {
                 set_time_limit(60);
                 $hash = $keyitem;
 
-                $hash['ballotpaper']    =   TualoApplicationPGP::enarmor(TualoApplicationPGP::encrypt($keyitem['publickey'], json_encode($this->filled)), 'MESSAGE');
+                $hash['ballotpaper'] = BallotboxCrypto::keyAlgorithm($keyitem['publickey']) === BallotboxCrypto::PQC
+                    ? BallotboxCrypto::encrypt($keyitem['publickey'], json_encode($this->filled, JSON_THROW_ON_ERROR), BallotboxCrypto::opensslBinary())
+                    : TualoApplicationPGP::enarmor(TualoApplicationPGP::encrypt($keyitem['publickey'], json_encode($this->filled)), 'MESSAGE');
                 $hash['stimmzettel']    =   $this->getBallotpaperId();
                 $hash['isvalid']        =   $this->valid() ? '1' : '0';
                 $hash['token']          =   $this->getSecretToken();
